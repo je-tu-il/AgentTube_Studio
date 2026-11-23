@@ -214,7 +214,16 @@ A waiting generation...
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({ topic, format, tone })
                 });
-                generatedData = await res.json();
+                if (!res.ok) throw new Error(`HTTP ${res.status}`);
+                const data = await res.json();
+                if (!data || typeof data.hook !== 'string' || typeof data.script !== 'string' ||
+                    typeof data.thumbnail_prompt !== 'string' || !Array.isArray(data.titles) ||
+                    !data.titles.every(t => typeof t?.title === 'string' && typeof t.ctr === 'string') ||
+                    !Array.isArray(data.sfx) ||
+                    !data.sfx.every(s => typeof s?.t === 'string' && typeof s.sfx === 'string' && typeof s.action === 'string')) {
+                    throw new Error('Format de réponse inattendu');
+                }
+                generatedData = data;
             } catch (e) {
                 // Algorithme de génération locale de repli
                 generatedData = {
@@ -227,7 +236,7 @@ A waiting generation...
                         { title: `J'ai testé ${topic} pendant 30 jours (Résultats fous)`, ctr: '10.2% CTR' },
                         { title: `${topic} : L'erreur fatale à éviter`, ctr: '9.8% CTR' }
                     ],
-                    thumbnail_prompt: `Hyper-realistic YouTube thumbnail, close-up expressive face reacting in shock to a glowing holographic UI displaying '${topic[:25]}', cinematic moody lighting, neon red and deep obsidian shadows, 8k resolution, photorealistic, --ar 16:9`,
+                    thumbnail_prompt: `Hyper-realistic YouTube thumbnail, close-up expressive face reacting in shock to a glowing holographic UI displaying '${topic.slice(0, 25)}', cinematic moody lighting, neon red and deep obsidian shadows, 8k resolution, photorealistic, --ar 16:9`,
                     sfx: [
                         { t: "00:01", sfx: "Bass Whoosh Sub-Drop", action: "Zoom rapide sur le visage" },
                         { t: "00:04", sfx: "Camera Shutter Click", action: "Affichage du texte choc à l'écran" },
@@ -251,23 +260,37 @@ A waiting generation...
             document.getElementById('resScript').textContent = generatedData.script;
 
             const tList = document.getElementById('resTitlesList');
-            tList.innerHTML = generatedData.titles.map((t, i) => `
-                <div class="p-3 rounded-xl bg-[#0a0d14] border border-slate-800 flex items-center justify-between">
-                    <span class="text-white font-medium">${i+1}. ${t.title}</span>
-                    <span class="text-[10px] font-mono text-emerald-400 bg-emerald-950/40 px-2 py-0.5 rounded border border-emerald-500/20">${t.ctr}</span>
-                </div>
-            `).join('');
+            tList.replaceChildren(...generatedData.titles.map((t, i) => {
+                const row = document.createElement('div');
+                row.className = 'p-3 rounded-xl bg-[#0a0d14] border border-slate-800 flex items-center justify-between gap-3';
+                const title = document.createElement('span');
+                title.className = 'text-white font-medium break-words min-w-0';
+                title.textContent = `${i + 1}. ${t.title}`;
+                const ctr = document.createElement('span');
+                ctr.className = 'text-[10px] font-mono text-emerald-400 bg-emerald-950/40 px-2 py-0.5 rounded border border-emerald-500/20 shrink-0';
+                ctr.textContent = t.ctr;
+                row.append(title, ctr);
+                return row;
+            }));
 
             document.getElementById('resThumbPrompt').textContent = generatedData.thumbnail_prompt;
 
             const sfxList = document.getElementById('resSfxTimeline');
-            sfxList.innerHTML = generatedData.sfx.map(s => `
-                <div class="flex items-center gap-3 p-2 rounded bg-slate-950/60 border border-slate-800/80">
-                    <span class="text-red-400 font-bold">${s.t}</span>
-                    <span class="text-amber-300 font-semibold">[${s.sfx}]</span>
-                    <span class="text-slate-400">→ ${s.action}</span>
-                </div>
-            `).join('');
+            sfxList.replaceChildren(...generatedData.sfx.map(({ t, sfx, action }) => {
+                const row = document.createElement('div');
+                row.className = 'flex flex-wrap items-center gap-3 p-2 rounded bg-slate-950/60 border border-slate-800/80';
+                for (const [value, classes] of [
+                    [t, 'text-red-400 font-bold'],
+                    [`[${sfx}]`, 'text-amber-300 font-semibold'],
+                    [action, 'text-slate-400 break-words min-w-0'],
+                ]) {
+                    const cell = document.createElement('span');
+                    cell.textContent = value;
+                    cell.className = classes;
+                    row.append(cell);
+                }
+                return row;
+            }));
         }
 
         function copyCurrentText() {
