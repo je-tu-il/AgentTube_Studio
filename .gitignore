@@ -33,3 +33,5 @@ models_gguf/
 .env
 .DS_Store
 Thumbs.db
+
+accounts.db
